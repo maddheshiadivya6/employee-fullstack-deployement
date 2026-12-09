@@ -144,8 +144,31 @@ def test_database_failure_hides_details(monkeypatch, caplog):
         response = client.get("/employees")
     assert response.status_code == 503
     assert "secret" not in response.text
+    assert response.headers["x-database-error-code"] == "2003"
+    assert response.headers["x-database-error-cause"] == "OperationalError"
+    assert "secret" not in str(response.headers)
     assert "type=OperationalError code=2003" in caplog.text
     assert "secret" not in caplog.text
+
+
+def test_tls_failure_exposes_only_error_type(monkeypatch):
+    monkeypatch.setenv("TIDB_HOST", "example.test")
+    monkeypatch.setenv("TIDB_USER", "test-user")
+    monkeypatch.setenv("TIDB_PASSWORD", "test-password")
+
+    def fail_connection(**kwargs):
+        try:
+            raise ssl.SSLCertVerificationError(1, "secret certificate details")
+        except ssl.SSLCertVerificationError as cause:
+            raise pymysql.OperationalError(2003, "secret connection details") from cause
+
+    monkeypatch.setattr(pymysql, "connect", fail_connection)
+    with TestClient(app) as client:
+        response = client.get("/employees")
+    assert response.status_code == 503
+    assert response.headers["x-database-error-code"] == "2003"
+    assert response.headers["x-database-error-cause"] == "SSLCertVerificationError"
+    assert "secret" not in response.text + str(response.headers)
 
 
 def test_custom_ca_is_used(monkeypatch):

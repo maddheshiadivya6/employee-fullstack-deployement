@@ -49,4 +49,11 @@ def get_connection() -> Iterator[Connection]:
             error_code,
             type(cause).__name__ if cause else "none",
         )
-        raise HTTPException(503, "Database request failed. Check TiDB connectivity and schema.") from exc
+        raise HTTPException(
+            503,
+            "Database request failed. Check TiDB connectivity and schema.",
+            headers={
+                "X-Database-Error-Code": str(error_code),
+                "X-Database-Error-Cause": type(cause).__name__ if cause else type(exc).__name__,
+            },
+        ) from exc
