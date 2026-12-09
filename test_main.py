@@ -5,7 +5,7 @@ import pymysql
 import pytest
 from fastapi.testclient import TestClient
 
-from main import app, get_connection
+from main import app, frontend_dist, get_connection
 
 
 @pytest.fixture
@@ -23,7 +23,6 @@ EMPLOYEE = {"eid": 101, "name": "Aarav", "age": 25, "designation": "Developer", 
 
 def test_six_simple_endpoints():
     with TestClient(app) as client:
-        assert client.get("/").status_code == 404
         paths = client.get("/openapi.json").json()["paths"]
     assert {(method, path) for path, methods in paths.items() for method in methods} == {
         ("delete", "/employees"),
@@ -33,6 +32,17 @@ def test_six_simple_endpoints():
         ("put", "/employees/{eid}"),
         ("delete", "/employees/{eid}"),
     }
+
+
+@pytest.mark.skipif(not frontend_dist.is_dir(), reason="Build frontend before testing static hosting")
+def test_built_frontend_and_api_docs():
+    with TestClient(app) as client:
+        response = client.get("/")
+        assert response.status_code == 200
+        assert "Employee Directory | PeopleDesk" in response.text
+        assert response.headers["content-type"].startswith("text/html")
+        assert client.get("/docs").status_code == 200
+        assert client.get("/assets/not-a-real-file.js").status_code == 404
 
 
 def test_employee_crud(database):

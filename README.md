@@ -1,6 +1,8 @@
-# FastAPI + TiDB Employee API
+# PeopleDesk: React + FastAPI + TiDB
 
 A small synchronous CRUD API for your `emp_db.employees` table. TiDB uses the MySQL protocol, so this app connects with PyMySQL. Python 3.10+ is required.
+
+The React frontend is adapted from the cloned EmployeeManagement project. It includes employee search, directory totals, add/edit forms, refresh, delete-one, and confirmed delete-all actions.
 
 The API follows the EmployeeManagement reference: employee fields are `eid`, `name`, `age`, `salary`, and `designation`. Database connectivity lives in [database.py](database.py); routes and models live in [main.py](main.py). The existing lowercase `employees` table name and `TIDB_*` settings are retained.
 
@@ -43,6 +45,74 @@ uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Open http://127.0.0.1:8000/docs for Swagger UI. The API can start without credentials, but database requests return HTTP 503 until configured.
+
+## Local Frontend
+
+Install Node.js 22 LTS, then build the frontend from the repository root:
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run build
+```
+
+Start or restart FastAPI after the build. Open http://127.0.0.1:8000/ for the employee app. FastAPI serves the compiled frontend without changing the six API operations. For frontend development, run `npm --prefix frontend run dev` in a second terminal and open http://127.0.0.1:5173/. Vite proxies `/employees` requests to FastAPI on port 8000.
+
+## Task 2: Render to TiDB, Without Docker
+
+```text
+Browser -> Render native Python service -> TiDB Cloud
+        React frontend + FastAPI        employees table
+```
+
+Render builds React with Node/npm, then FastAPI serves the frontend and API on the same HTTPS origin. No Docker, separate frontend service, or `VITE_API_URL` setting is required. TiDB credentials must only be configured on the backend, never in frontend code or any `VITE_*` variable.
+
+This is an unauthenticated learning/demo app. Anyone who can reach the deployed URL can read, add, update, and delete employees, including delete-all. Use only disposable sample data. Add authentication and authorization before a deployment with real employee or salary data. CORS is not access control.
+
+### Deploy Using the Render Dashboard
+
+1. Commit and push the frontend and backend changes to GitHub. Include `frontend/package-lock.json`. Do not commit `.env`, `.venv`, `node_modules`, or `dist`.
+2. Sign in at https://dashboard.render.com/ and choose **New > Web Service**. Connect the GitHub repository and select the `main` branch.
+3. Select **Python 3**, leave **Root Directory** empty, choose **Singapore** if available near your TiDB cluster, and choose the **Free** plan if available. Review pricing before creating anything paid.
+4. Set the build command:
+
+  ```bash
+  python -m pip install -r requirements.txt && npm --prefix frontend ci && npm --prefix frontend run build
+  ```
+
+5. Set the start command (do not use `--reload` on Render):
+
+  ```bash
+  python -m uvicorn main:app --host 0.0.0.0 --port $PORT
+  ```
+
+6. Add the environment variables below in Render. Enter credential values privately in the dashboard, not in Git or chat.
+
+  | Key | Value |
+  | --- | --- |
+  | `PYTHON_VERSION` | `3.12.12` |
+  | `NODE_VERSION` | `22` |
+  | `TIDB_HOST` | Your TiDB connection host |
+  | `TIDB_PORT` | `4000`, or your cluster's port |
+  | `TIDB_USER` | Your complete TiDB username |
+  | `TIDB_PASSWORD` | Your TiDB database password |
+  | `TIDB_DATABASE` | `emp_db` |
+  | `TIDB_SSL` | `true` |
+
+7. Leave `TIDB_SSL_CA` unset to use system trusted CAs. If your cluster specifically requires a custom CA, supply it as a Render secret file and set `TIDB_SSL_CA` to that file's path. Set **Health Check Path** to `/docs`; this confirms HTTP availability, not database connectivity.
+8. Create the web service. On its details page, open **Connect > Outbound** and copy every outbound IP range.
+9. In TiDB Cloud, open your cluster's **Settings > Networking**, then add those Render outbound ranges to the IP access list. Keep your local IP too if local access is still needed. Do not rely on allowing your own IP to permit Render, and avoid allowing all IPs.
+10. Wait for the deployment to become live. Open the assigned `https://your-service.onrender.com/` URL for the frontend and `/docs` for Swagger. Use `GET /employees` to confirm Render can reach TiDB; it should return your existing sample employees. No new database, migration, or seed operation is needed.
+
+Configure deployment entirely through **New > Web Service** in the Render dashboard; no Blueprint configuration file is needed.
+
+Render free services may spin down after inactivity, so the first request can take longer. If a request times out while the service starts, wait for the service to be live and retry. A successful deployment or `/docs` response does not itself prove the database is reachable.
+
+### Troubleshooting
+
+- **503 from `/employees`:** check Render environment variables, TiDB outbound IP allowlisting, database/table names, and TLS. Your local `.env` is not uploaded to Render.
+- **404 at `/`:** check that the frontend build succeeded and `frontend/dist/index.html` exists at startup.
+- **Frontend calls localhost after deployment:** leave `VITE_API_URL` unset and rebuild. Same-origin API calls are the default.
+- **Changes not visible:** commit and push them, then deploy the latest commit in Render. Save/redeploy after environment variable changes.
 
 ## Your SQL Workflow as API Requests
 

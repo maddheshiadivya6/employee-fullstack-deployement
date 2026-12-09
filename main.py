@@ -1,9 +1,11 @@
 import os
+from pathlib import Path as FilePath
 from typing import Annotated
 
 import pymysql
 from fastapi import Depends, FastAPI, HTTPException, Path, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from pymysql.connections import Connection
 
@@ -111,3 +113,8 @@ def delete_all_employees(connection: Database):
         count = cursor.rowcount
     connection.commit()
     return {"message": "All employees deleted successfully", "deleted_count": count}
+
+
+frontend_dist = FilePath(__file__).parent / "frontend" / "dist"
+if frontend_dist.is_dir():
+    app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
