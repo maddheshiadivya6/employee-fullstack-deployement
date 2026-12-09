@@ -34,7 +34,7 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Edit `.env` using the host, port, username, and password from your TiDB cluster's connection dialog. Do not commit credentials. TLS certificate and hostname verification are enabled by default using your system's trusted CAs. Set `TIDB_SSL_CA` only if your cluster needs a custom CA. `TIDB_SSL=false` is only for a trusted local development database without TLS.
+Edit `.env` using the host, port, username, and password from your TiDB cluster's connection dialog. Do not commit credentials. TLS certificate and hostname verification are enabled by default using certifi's CA bundle for consistent local and serverless behavior. Set `TIDB_SSL_CA` only if your cluster needs a custom CA. `TIDB_SSL=false` is only for a trusted local development database without TLS.
 
 Use the existing TiDB database and table described above. The app does not create or alter tables on startup.
 
@@ -98,7 +98,7 @@ This is an unauthenticated learning/demo app. Anyone who can reach the deployed 
   | `TIDB_DATABASE` | `emp_db` |
   | `TIDB_SSL` | `true` |
 
-7. Leave `TIDB_SSL_CA` unset to use system trusted CAs. If your cluster specifically requires a custom CA, supply it as a Render secret file and set `TIDB_SSL_CA` to that file's path. Set **Health Check Path** to `/docs`; this confirms HTTP availability, not database connectivity.
+7. Leave `TIDB_SSL_CA` unset to use certifi's CA bundle. If your cluster specifically requires a custom CA, supply it as a Render secret file and set `TIDB_SSL_CA` to that file's path. Set **Health Check Path** to `/docs`; this confirms HTTP availability, not database connectivity.
 8. Create the web service. On its details page, open **Connect > Outbound** and copy every outbound IP range.
 9. In TiDB Cloud, open your cluster's **Settings > Networking**, then add those Render outbound ranges to the IP access list. Keep your local IP too if local access is still needed. Do not rely on allowing your own IP to permit Render, and avoid allowing all IPs.
 10. Wait for the deployment to become live. Open the assigned `https://your-service.onrender.com/` URL for the frontend and `/docs` for Swagger. Use `GET /employees` to confirm Render can reach TiDB; it should return your existing sample employees. No new database, migration, or seed operation is needed.
@@ -109,6 +109,7 @@ Render free services may spin down after inactivity, so the first request can ta
 
 ### Troubleshooting
 
+- Database failures log only the exception type, numeric MySQL error code, and underlying exception type; credentials and server error text are not logged. Check runtime logs after redeploying: code `1045` usually indicates authentication failure, `1049` a missing database, `1146` a missing table, and `2003` a connection failure. An underlying `SSLCertVerificationError` identifies certificate verification failure. The public response remains a generic 503.
 - **503 from `/employees`:** check Render environment variables, TiDB outbound IP allowlisting, database/table names, and TLS. Your local `.env` is not uploaded to Render.
 - **404 at `/`:** check that the frontend build succeeded and `frontend/dist/index.html` exists at startup.
 - **Frontend calls localhost after deployment:** leave `VITE_API_URL` unset and rebuild. Same-origin API calls are the default.

@@ -116,12 +116,14 @@ def test_missing_configuration(monkeypatch):
         assert client.get("/employees").status_code == 503
 
 
-def test_database_dependency_uses_verified_tls(monkeypatch):
+def test_database_dependency_uses_verified_tls(monkeypatch, tmp_path):
     monkeypatch.setenv("TIDB_HOST", "example.test")
     monkeypatch.setenv("TIDB_USER", "test-user")
     monkeypatch.setenv("TIDB_PASSWORD", "test-password")
     monkeypatch.setenv("TIDB_SSL", "true")
     monkeypatch.delenv("TIDB_SSL_CA", raising=False)
+    monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "missing-ca.pem"))
+    monkeypatch.setenv("SSL_CERT_DIR", str(tmp_path / "missing-ca-directory"))
     connect = MagicMock()
     monkeypatch.setattr(pymysql, "connect", connect)
     with TestClient(app) as client:
@@ -129,10 +131,11 @@ def test_database_dependency_uses_verified_tls(monkeypatch):
     context = connect.call_args.kwargs["ssl"]
     assert context.check_hostname
     assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.cert_store_stats()["x509_ca"] > 0
     connect.return_value.__exit__.assert_called_once()
 
 
-def test_database_failure_hides_details(monkeypatch):
+def test_database_failure_hides_details(monkeypatch, caplog):
     monkeypatch.setenv("TIDB_HOST", "example.test")
     monkeypatch.setenv("TIDB_USER", "test-user")
     monkeypatch.setenv("TIDB_PASSWORD", "test-password")
@@ -141,6 +144,27 @@ def test_database_failure_hides_details(monkeypatch):
         response = client.get("/employees")
     assert response.status_code == 503
     assert "secret" not in response.text
+    assert "type=OperationalError code=2003" in caplog.text
+    assert "secret" not in caplog.text
+
+
+def test_custom_ca_is_used(monkeypatch):
+    import database as database_module
+
+    monkeypatch.setenv("TIDB_HOST", "example.test")
+    monkeypatch.setenv("TIDB_USER", "test-user")
+    monkeypatch.setenv("TIDB_PASSWORD", "test-password")
+    monkeypatch.setenv("TIDB_SSL", "true")
+    monkeypatch.setenv("TIDB_SSL_CA", "/custom/ca.pem")
+    create_context = MagicMock()
+    monkeypatch.setattr(database_module.ssl, "create_default_context", create_context)
+    monkeypatch.setattr(pymysql, "connect", MagicMock())
+    source = get_connection()
+    try:
+        next(source)
+        create_context.assert_called_once_with(cafile="/custom/ca.pem")
+    finally:
+        source.close()
 
 
 def test_update_id_mismatch(database):
